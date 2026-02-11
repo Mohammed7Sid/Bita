@@ -1,0 +1,72 @@
+stages:
+  - install
+  - test
+  - report
+
+variables:
+  npm_config_cache: "$CI_PROJECT_DIR/.npm"
+  CYPRESS_CACHE_FOLDER: "$CI_PROJECT_DIR/.cypress"
+
+cache:
+  paths:
+    - .npm
+    - .cypress
+    - node_modules
+
+# Install dependencies
+install_dependencies:
+  stage: install
+  image: cypress/base:20.11.0
+  script:
+    - cd ui-testing
+    - npm ci
+  artifacts:
+    paths:
+      - ui-testing/node_modules
+    expire_in: 1 day
+
+# Run Cypress tests
+cypress_tests:
+  stage: test
+  image: cypress/browsers:node-20.11.0-chrome-121.0.6167.85-1-ff-120.0-edge-121.0.2277.83-1
+  dependencies:
+    - install_dependencies
+  before_script:
+    - cd ui-testing
+  script:
+    # Start the application (adjust if needed)
+    - npm start & 
+    - npx wait-on http://localhost:3000 -t 60000
+    # Run Cypress tests
+    - npm run cy:run:chrome
+  after_script:
+    - echo "Cypress tests completed"
+  artifacts:
+    when: always
+    paths:
+      - ui-testing/cypress/screenshots
+      - ui-testing/cypress/videos
+      - ui-testing/cypress/reports
+    reports:
+      junit: ui-testing/cypress/reports/*.xml
+    expire_in: 30 days
+  only:
+    - main
+    - merge_requests
+
+# Generate HTML report
+generate_report:
+  stage: report
+  image: node:20
+  dependencies:
+    - cypress_tests
+  script:
+    - cd ui-testing
+    - npm run generate:report
+  artifacts:
+    paths:
+      - ui-testing/cypress/reports/html
+    expire_in: 30 days
+  only:
+    - main
+    - merge_requests
